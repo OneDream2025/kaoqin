@@ -209,7 +209,7 @@
                             </div>
                             <div class="balance-content">
                                 <h4>年假余额</h4>
-                                <p class="balance-number">5<span class="balance-unit">天</span></p>
+                                <p class="balance-number" id="annualBalance">5<span class="balance-unit">天</span></p>
                             </div>
                         </div>
                         <div class="balance-card">
@@ -222,7 +222,7 @@
                             </div>
                             <div class="balance-content">
                                 <h4>病假余额</h4>
-                                <p class="balance-number">3<span class="balance-unit">天</span></p>
+                                <p class="balance-number" id="sickBalance">3<span class="balance-unit">天</span></p>
                             </div>
                         </div>
                         <div class="balance-card">
@@ -233,8 +233,8 @@
                                 </svg>
                             </div>
                             <div class="balance-content">
-                                <h4>事假已用</h4>
-                                <p class="balance-number">2<span class="balance-unit">天</span></p>
+                                <h4>事假余额</h4>
+                                <p class="balance-number" id="personalBalance">3<span class="balance-unit">天</span></p>
                             </div>
                         </div>
                     </div>
@@ -276,6 +276,13 @@
                             <div class="form-group">
                                 <label for="emergencyContact">紧急联系人</label>
                                 <input type="text" id="emergencyContact" class="form-control" placeholder="请输入紧急联系人姓名及电话">
+                            </div>
+                            <div class="form-group">
+                                <label class="checkbox-label">
+                                    <input type="checkbox" id="urgentLeave">
+                                    <span class="checkbox-text">紧急请假（事后补交申请）</span>
+                                </label>
+                                <p class="form-hint">勾选此项表示因紧急情况无法提前申请，需在事后24小时内补交证明材料</p>
                             </div>
                             <div class="form-actions">
                                 <button type="submit" class="btn btn-primary">提交申请</button>
