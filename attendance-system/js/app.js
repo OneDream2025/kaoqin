@@ -6,24 +6,33 @@ const appState = {
         checkinTime: null,
         checkoutTime: null
     },
+    leaveBalance: {
+        annual: 5,
+        sick: 3,
+        personal: 0
+    },
     leaveApplications: [
         {
             id: 1,
             type: '病假',
+            typeKey: 'sick',
             startDate: '2026-03-15',
             endDate: '2026-03-16',
             days: 2,
             reason: '感冒发烧，需要在家休息',
-            status: 'approved'
+            status: 'approved',
+            isEmergency: false
         },
         {
             id: 2,
             type: '事假',
+            typeKey: 'personal',
             startDate: '2026-03-20',
             endDate: '2026-03-20',
             days: 1,
             reason: '处理个人事务',
-            status: 'pending'
+            status: 'pending',
+            isEmergency: false
         }
     ],
     checkinHistory: [
@@ -74,9 +83,26 @@ const elements = {
 function initApp() {
     setTodayDate();
     bindEvents();
+    updateLeaveBalanceDisplay();
     renderLeaveStatus();
     renderRecordList();
     setDefaultDates();
+}
+
+function updateLeaveBalanceDisplay() {
+    const annualBalance = document.querySelector('.balance-card:nth-child(1) .balance-number');
+    const sickBalance = document.querySelector('.balance-card:nth-child(2) .balance-number');
+    const personalUsed = document.querySelector('.balance-card:nth-child(3) .balance-number');
+    
+    if (annualBalance) {
+        annualBalance.innerHTML = appState.leaveBalance.annual + '<span class="balance-unit">天</span>';
+    }
+    if (sickBalance) {
+        sickBalance.innerHTML = appState.leaveBalance.sick + '<span class="balance-unit">天</span>';
+    }
+    if (personalUsed) {
+        personalUsed.innerHTML = appState.leaveBalance.personal + '<span class="balance-unit">天</span>';
+    }
 }
 
 // 设置今天日期
@@ -250,10 +276,12 @@ function calculateLeaveDays() {
 
     if (start && end && end >= start) {
         const diffTime = Math.abs(end - start);
-        const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24) + 1;
+        const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24)) + 1;
         elements.leaveDays.value = diffDays + ' 天';
+        return diffDays;
     } else {
         elements.leaveDays.value = '';
+        return 0;
     }
 }
 
@@ -266,30 +294,53 @@ function handleLeaveSubmit(e) {
     const endDate = elements.endDate.value;
     const reason = document.getElementById('leaveReason').value;
     const emergencyContact = document.getElementById('emergencyContact').value;
+    const isEmergency = document.getElementById('isEmergency').checked;
 
     if (!leaveType || !startDate || !endDate || !reason) {
         showToast('请填写完整的请假信息');
         return;
     }
 
+    const days = calculateLeaveDays();
+    if (days <= 0) {
+        showToast('请选择有效的请假日期');
+        return;
+    }
+
     const leaveTypeMap = {
-        'annual': '年假',
-        'sick': '病假',
-        'personal': '事假',
-        'marriage': '婚假',
-        'maternity': '产假',
-        'funeral': '丧假'
+        'annual': { name: '年假', key: 'annual' },
+        'sick': { name: '病假', key: 'sick' },
+        'personal': { name: '事假', key: 'personal' },
+        'marriage': { name: '婚假', key: 'marriage' },
+        'maternity': { name: '产假', key: 'maternity' },
+        'funeral': { name: '丧假', key: 'funeral' }
     };
+
+    const typeInfo = leaveTypeMap[leaveType];
+    
+    if (leaveType === 'annual' || leaveType === 'sick') {
+        if (appState.leaveBalance[leaveType] < days) {
+            showToast(`${typeInfo.name}余额不足！当前余额：${appState.leaveBalance[leaveType]}天`);
+            return;
+        }
+        appState.leaveBalance[leaveType] -= days;
+        updateLeaveBalanceDisplay();
+    } else if (leaveType === 'personal') {
+        appState.leaveBalance.personal += days;
+        updateLeaveBalanceDisplay();
+    }
 
     const newApplication = {
         id: Date.now(),
-        type: leaveTypeMap[leaveType],
+        type: typeInfo.name,
+        typeKey: typeInfo.key,
         startDate: startDate,
         endDate: endDate,
-        days: parseInt(elements.leaveDays.value),
+        days: days,
         reason: reason,
         emergencyContact: emergencyContact,
-        status: 'pending'
+        status: 'pending',
+        isEmergency: isEmergency
     };
 
     appState.leaveApplications.unshift(newApplication);
@@ -297,10 +348,41 @@ function handleLeaveSubmit(e) {
     renderLeaveStatus();
     renderRecordList();
 
-    showToast('请假申请已提交，请等待审批');
+    showToast(isEmergency ? '紧急请假申请已提交，请等待审批' : '请假申请已提交，请等待审批');
 
     elements.leaveForm.reset();
     setDefaultDates();
+    document.getElementById('isEmergency').checked = false;
+}
+
+function cancelLeaveApplication(applicationId) {
+    const app = appState.leaveApplications.find(a => a.id === applicationId);
+    
+    if (!app) {
+        showToast('申请不存在');
+        return;
+    }
+    
+    if (app.status !== 'pending') {
+        showToast('只能撤销待审批的申请');
+        return;
+    }
+    
+    if (app.typeKey === 'annual' || app.typeKey === 'sick') {
+        appState.leaveBalance[app.typeKey] += app.days;
+        updateLeaveBalanceDisplay();
+    } else if (app.typeKey === 'personal') {
+        appState.leaveBalance.personal -= app.days;
+        if (appState.leaveBalance.personal < 0) {
+            appState.leaveBalance.personal = 0;
+        }
+        updateLeaveBalanceDisplay();
+    }
+    
+    app.status = 'cancelled';
+    renderLeaveStatus();
+    renderRecordList();
+    showToast('申请已撤销，假期余额已恢复');
 }
 
 // 渲染请假状态列表
@@ -312,20 +394,62 @@ function renderLeaveStatus() {
         'cancelled': { text: '已撤销', class: 'status-cancelled' }
     };
 
-    elements.leaveStatusList.innerHTML = appState.leaveApplications.map(app => `
-        <div class="status-item">
-            <div class="status-item-info">
-                <h4>${app.type}</h4>
-                <div class="status-item-meta">
-                    <span>📅 ${app.startDate} 至 ${app.endDate}</span>
-                    <span>⏱ ${app.days}天</span>
+    const approvalStepsMap = {
+        'pending': [
+            { step: '提交申请', status: 'done' },
+            { step: '领导审批', status: 'current' },
+            { step: 'HR备案', status: 'pending' }
+        ],
+        'approved': [
+            { step: '提交申请', status: 'done' },
+            { step: '领导审批', status: 'done' },
+            { step: 'HR备案', status: 'done' }
+        ],
+        'rejected': [
+            { step: '提交申请', status: 'done' },
+            { step: '领导审批', status: 'rejected' },
+            { step: 'HR备案', status: 'pending' }
+        ],
+        'cancelled': [
+            { step: '提交申请', status: 'done' },
+            { step: '领导审批', status: 'cancelled' },
+            { step: 'HR备案', status: 'cancelled' }
+        ]
+    };
+
+    elements.leaveStatusList.innerHTML = appState.leaveApplications.map(app => {
+        const steps = approvalStepsMap[app.status];
+        const emergencyTag = app.isEmergency ? '<span class="emergency-tag">紧急</span>' : '';
+        const cancelButton = app.status === 'pending' 
+            ? `<button class="btn-cancel" onclick="cancelLeaveApplication(${app.id})">撤销</button>` 
+            : '';
+        
+        return `
+            <div class="status-item">
+                <div class="status-item-info">
+                    <h4>${app.type} ${emergencyTag}</h4>
+                    <div class="status-item-meta">
+                        <span>📅 ${app.startDate} 至 ${app.endDate}</span>
+                        <span>⏱ ${app.days}天</span>
+                    </div>
+                    <div class="approval-steps">
+                        ${steps.map((step, index) => `
+                            <div class="step ${step.status}">
+                                <span class="step-number">${index + 1}</span>
+                                <span class="step-text">${step.step}</span>
+                            </div>
+                        `).join('')}
+                    </div>
+                </div>
+                <div class="status-item-actions">
+                    <span class="status-badge ${statusMap[app.status].class}">
+                        ${statusMap[app.status].text}
+                    </span>
+                    ${cancelButton}
                 </div>
             </div>
-            <span class="status-badge ${statusMap[app.status].class}">
-                ${statusMap[app.status].text}
-            </span>
-        </div>
-    `).join('');
+        `;
+    }).join('');
 }
 
 // 渲染历史记录列表
