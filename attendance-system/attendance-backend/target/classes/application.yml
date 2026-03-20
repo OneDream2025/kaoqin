@@ -1,0 +1,33 @@
+server:
+  port: 8080
+  servlet:
+    encoding:
+      charset: UTF-8
+      enabled: true
+      force: true
+
+spring:
+  application:
+    name: attendance-system
+  datasource:
+    driver-class-name: org.sqlite.JDBC
+    url: jdbc:sqlite:./attendance.db
+  jpa:
+    database-platform: org.sqlite.hibernate.dialect.SQLiteDialect
+    hibernate:
+      ddl-auto: update
+    show-sql: false
+    open-in-view: false
+  http:
+    encoding:
+      charset: UTF-8
+      enabled: true
+      force: true
+
+attendance:
+  work-start-time: "09:00:00"
+  work-end-time: "18:00:00"
+  company-location:
+    latitude: 39.9042
+    longitude: 116.4074
+    radius: 500
