@@ -6,7 +6,6 @@ import com.attendance.common.Result;
 import com.attendance.dto.*;
 import com.attendance.entity.AttendanceRecord;
 import com.attendance.entity.Employee;
-import com.attendance.entity.LeaveApplication;
 import com.attendance.repository.AttendanceRecordRepository;
 import com.attendance.repository.EmployeeRepository;
 import com.attendance.repository.LeaveApplicationRepository;
@@ -51,119 +50,95 @@ public class AttendanceServiceImpl implements AttendanceService {
     private Double companyLongitude;
 
     @Value("${attendance.company-location.radius:500}")
-    private Double companyRadius;
+    private Integer companyRadius;
 
     @Override
     @Transactional(rollbackFor = Exception.class)
-    public Result<CheckinResponse> checkin(CheckinRequest request) {
-        Long employeeId = request.getEmployeeId();
-        LocalDate today = LocalDate.now();
-        LocalTime now = LocalTime.now();
-
-        Optional<Employee> employeeOpt = employeeRepository.findById(employeeId);
+    public Result<AttendanceRecordDTO> checkin(CheckinRequest request) {
+        Optional<Employee> employeeOpt = employeeRepository.findById(request.getEmployeeId());
         if (!employeeOpt.isPresent()) {
-            return Result.error("员工不存在");
+            return Result.error("Employee not found");
+        }
+
+        LocalDate today = LocalDate.now();
+        Optional<AttendanceRecord> existingOpt = attendanceRecordRepository
+                .findByEmployeeIdAndAttendanceDate(request.getEmployeeId(), today);
+
+        if (existingOpt.isPresent() && existingOpt.get().getCheckinTime() != null) {
+            return Result.error("Already checked in today");
         }
 
         if (!validateLocation(request.getLatitude(), request.getLongitude())) {
-            return Result.error("不在有效打卡范围内");
+            return Result.error("Location validation failed");
         }
 
-        if (!validateCheckinMethod(request)) {
-            return Result.error("打卡验证失败，请重试");
+        LocalTime now = LocalTime.now();
+        LocalTime workStart = LocalTime.parse(workStartTime);
+        String status = now.isAfter(workStart) ? "late" : "normal";
+
+        AttendanceRecord record;
+        if (existingOpt.isPresent()) {
+            record = existingOpt.get();
+        } else {
+            record = new AttendanceRecord();
+            record.setEmployeeId(request.getEmployeeId());
+            record.setAttendanceDate(today);
         }
 
-        Optional<AttendanceRecord> existingRecord = attendanceRecordRepository
-                .findByEmployeeIdAndAttendanceDate(employeeId, today);
-
-        if (existingRecord.isPresent() && existingRecord.get().getCheckinTime() != null) {
-            return Result.error("今日已完成上班打卡");
-        }
-
-        AttendanceRecord record = existingRecord.orElse(new AttendanceRecord());
-        record.setEmployeeId(employeeId);
-        record.setAttendanceDate(today);
         record.setCheckinTime(now);
         record.setCheckinMethod(request.getMethod());
         record.setCheckinLocation(request.getLocation());
-        record.setCheckinLatitude(request.getLatitude());
-        record.setCheckinLongitude(request.getLongitude());
+        record.setCheckinStatus(status);
 
-        LocalTime workStart = LocalTime.parse(workStartTime);
-        String checkinStatus = now.isAfter(workStart) ? "late" : "normal";
-        record.setCheckinStatus(checkinStatus);
-
-        record = attendanceRecordRepository.save(record);
-
-        CheckinResponse response = new CheckinResponse();
-        response.setId(record.getId());
-        response.setCheckinTime(now.format(DateTimeFormatter.ofPattern("HH:mm:ss")));
-        response.setCheckinStatus(checkinStatus);
-        response.setCheckinMethod(request.getMethod());
-        response.setIsLate("late".equals(checkinStatus));
-        response.setMessage("late".equals(checkinStatus) ? "您已迟到，但已完成上班打卡" : "您已成功完成上班打卡");
-
-        return Result.success(response);
+        AttendanceRecord saved = attendanceRecordRepository.save(record);
+        return Result.success(convertToDTO(saved));
     }
 
     @Override
     @Transactional(rollbackFor = Exception.class)
-    public Result<CheckinResponse> checkout(CheckinRequest request) {
-        Long employeeId = request.getEmployeeId();
-        LocalDate today = LocalDate.now();
-        LocalTime now = LocalTime.now();
-
-        Optional<Employee> employeeOpt = employeeRepository.findById(employeeId);
+    public Result<AttendanceRecordDTO> checkout(CheckinRequest request) {
+        Optional<Employee> employeeOpt = employeeRepository.findById(request.getEmployeeId());
         if (!employeeOpt.isPresent()) {
-            return Result.error("员工不存在");
+            return Result.error("Employee not found");
+        }
+
+        LocalDate today = LocalDate.now();
+        Optional<AttendanceRecord> existingOpt = attendanceRecordRepository
+                .findByEmployeeIdAndAttendanceDate(request.getEmployeeId(), today);
+
+        if (!existingOpt.isPresent() || existingOpt.get().getCheckinTime() == null) {
+            return Result.error("Please check in first");
+        }
+
+        if (existingOpt.get().getCheckoutTime() != null) {
+            return Result.error("Already checked out today");
         }
 
         if (!validateLocation(request.getLatitude(), request.getLongitude())) {
-            return Result.error("不在有效打卡范围内");
+            return Result.error("Location validation failed");
         }
 
-        Optional<AttendanceRecord> recordOpt = attendanceRecordRepository
-                .findByEmployeeIdAndAttendanceDate(employeeId, today);
-
-        if (!recordOpt.isPresent() || recordOpt.get().getCheckinTime() == null) {
-            return Result.error("请先完成上班打卡");
-        }
-
-        AttendanceRecord record = recordOpt.get();
-
-        if (record.getCheckoutTime() != null) {
-            return Result.error("今日已完成下班打卡");
-        }
+        AttendanceRecord record = existingOpt.get();
+        LocalTime now = LocalTime.now();
+        LocalTime workEnd = LocalTime.parse(workEndTime);
 
         record.setCheckoutTime(now);
         record.setCheckoutMethod(request.getMethod());
         record.setCheckoutLocation(request.getLocation());
-        record.setCheckoutLatitude(request.getLatitude());
-        record.setCheckoutLongitude(request.getLongitude());
 
-        LocalTime workEnd = LocalTime.parse(workEndTime);
-        String checkoutStatus = now.isBefore(workEnd) ? "early" : "normal";
-        record.setCheckoutStatus(checkoutStatus);
-
-        if (record.getCheckinTime() != null && record.getCheckoutTime() != null) {
-            Duration duration = Duration.between(record.getCheckinTime(), record.getCheckoutTime());
-            record.setWorkDuration((int) duration.toMinutes());
+        String status = record.getCheckinStatus();
+        if (now.isBefore(workEnd)) {
+            status = "early";
+        } else if ("normal".equals(status)) {
+            status = "normal";
         }
+        record.setCheckoutStatus(status);
 
-        record = attendanceRecordRepository.save(record);
+        Duration duration = Duration.between(record.getCheckinTime(), now);
+        record.setWorkDuration((int) duration.toMinutes());
 
-        CheckinResponse response = new CheckinResponse();
-        response.setId(record.getId());
-        response.setCheckinTime(record.getCheckinTime().format(DateTimeFormatter.ofPattern("HH:mm:ss")));
-        response.setCheckoutTime(now.format(DateTimeFormatter.ofPattern("HH:mm:ss")));
-        response.setCheckinStatus(record.getCheckinStatus());
-        response.setCheckoutStatus(checkoutStatus);
-        response.setCheckoutMethod(request.getMethod());
-        response.setIsEarly("early".equals(checkoutStatus));
-        response.setWorkDuration(record.getWorkDuration());
-        response.setMessage("early".equals(checkoutStatus) ? "您已早退，但已完成下班打卡" : "您已成功完成下班打卡");
-
-        return Result.success(response);
+        AttendanceRecord saved = attendanceRecordRepository.save(record);
+        return Result.success(convertToDTO(saved));
     }
 
     @Override
@@ -171,129 +146,95 @@ public class AttendanceServiceImpl implements AttendanceService {
         LocalDate today = LocalDate.now();
         Optional<AttendanceRecord> recordOpt = attendanceRecordRepository
                 .findByEmployeeIdAndAttendanceDate(employeeId, today);
-
         if (!recordOpt.isPresent()) {
-            AttendanceRecordDTO dto = new AttendanceRecordDTO();
-            dto.setEmployeeId(employeeId);
-            dto.setAttendanceDate(today);
-            dto.setCheckinStatus("not_checked");
-            dto.setCheckoutStatus("not_checked");
-            return Result.success(dto);
+            return Result.success(null);
         }
-
         return Result.success(convertToDTO(recordOpt.get()));
     }
 
     @Override
-    public Result<List<AttendanceRecordDTO>> getHistory(Long employeeId, String month) {
-        LocalDate startDate;
-        LocalDate endDate;
-
-        if (StrUtil.isNotBlank(month)) {
-            YearMonth yearMonth = YearMonth.parse(month, DateTimeFormatter.ofPattern("yyyy-MM"));
-            startDate = yearMonth.atDay(1);
-            endDate = yearMonth.atEndOfMonth();
-        } else {
-            YearMonth currentMonth = YearMonth.now();
-            startDate = currentMonth.atDay(1);
-            endDate = currentMonth.atEndOfMonth();
-        }
+    public Result<AttendanceStatsDTO> getMonthlyStats(Long employeeId, String month) {
+        YearMonth yearMonth = YearMonth.parse(month, DateTimeFormatter.ofPattern("yyyy-MM"));
+        LocalDate startDate = yearMonth.atDay(1);
+        LocalDate endDate = yearMonth.atEndOfMonth();
 
         List<AttendanceRecord> records = attendanceRecordRepository
                 .findByEmployeeIdAndDateRange(employeeId, startDate, endDate);
 
-        List<AttendanceRecordDTO> dtoList = records.stream()
-                .map(this::convertToDTO)
-                .collect(Collectors.toList());
+        int normalDays = 0;
+        int lateDays = 0;
+        int earlyDays = 0;
+        int absentDays = 0;
+        int leaveDays = 0;
 
-        return Result.success(dtoList);
-    }
-
-    @Override
-    public Result<PageResult<AttendanceRecordDTO>> getHistoryPage(Long employeeId, String month, Integer pageNum, Integer pageSize) {
-        LocalDate startDate;
-        LocalDate endDate;
-
-        if (StrUtil.isNotBlank(month)) {
-            YearMonth yearMonth = YearMonth.parse(month, DateTimeFormatter.ofPattern("yyyy-MM"));
-            startDate = yearMonth.atDay(1);
-            endDate = yearMonth.atEndOfMonth();
-        } else {
-            YearMonth currentMonth = YearMonth.now();
-            startDate = currentMonth.atDay(1);
-            endDate = currentMonth.atEndOfMonth();
+        for (AttendanceRecord record : records) {
+            String status = record.getCheckinStatus();
+            if ("normal".equals(status)) {
+                normalDays++;
+            } else if ("late".equals(status)) {
+                lateDays++;
+            }
+            if ("early".equals(record.getCheckoutStatus())) {
+                earlyDays++;
+            }
         }
 
-        Pageable pageable = PageRequest.of(pageNum - 1, pageSize);
-        Page<AttendanceRecord> page = attendanceRecordRepository
-                .findByEmployeeIdAndDateRange(employeeId, startDate, endDate, pageable);
-
-        List<AttendanceRecordDTO> dtoList = page.getContent().stream()
-                .map(this::convertToDTO)
-                .collect(Collectors.toList());
-
-        return Result.success(PageResult.of(dtoList, page.getTotalElements(), pageNum, pageSize));
-    }
-
-    @Override
-    public Result<AttendanceStatsDTO> getStats(Long employeeId, String month) {
-        LocalDate startDate;
-        LocalDate endDate;
-
-        if (StrUtil.isNotBlank(month)) {
-            YearMonth yearMonth = YearMonth.parse(month, DateTimeFormatter.ofPattern("yyyy-MM"));
-            startDate = yearMonth.atDay(1);
-            endDate = yearMonth.atEndOfMonth();
-        } else {
-            YearMonth currentMonth = YearMonth.now();
-            startDate = currentMonth.atDay(1);
-            endDate = currentMonth.atEndOfMonth();
-        }
-
-        Integer normalDays = attendanceRecordRepository
-                .countByEmployeeIdAndDateRangeAndCheckinStatus(employeeId, startDate, endDate, "normal");
-        Integer lateDays = attendanceRecordRepository
-                .countByEmployeeIdAndDateRangeAndCheckinStatus(employeeId, startDate, endDate, "late");
-        Integer earlyDays = attendanceRecordRepository
-                .countByEmployeeIdAndDateRangeAndCheckoutStatus(employeeId, startDate, endDate, "early");
-
-        Integer leaveDays = leaveApplicationRepository
-                .countApprovedLeaveByEmployeeIdAndDateRange(employeeId, startDate, endDate);
+        Integer leaveCount = leaveApplicationRepository.countByEmployeeIdAndDateRange(employeeId, startDate, endDate);
+        leaveDays = leaveCount != null ? leaveCount : 0;
 
         AttendanceStatsDTO stats = new AttendanceStatsDTO();
-        stats.setNormalDays(normalDays != null ? normalDays : 0);
-        stats.setLateDays(lateDays != null ? lateDays : 0);
-        stats.setEarlyDays(earlyDays != null ? earlyDays : 0);
-        stats.setLeaveDays(leaveDays != null ? leaveDays : 0);
-        stats.setAbsentDays(0);
-        stats.setTotalDays(stats.getNormalDays() + stats.getLateDays() + stats.getEarlyDays());
+        stats.setNormalDays(normalDays);
+        stats.setLateDays(lateDays);
+        stats.setEarlyDays(earlyDays);
+        stats.setAbsentDays(absentDays);
+        stats.setLeaveDays(leaveDays);
+        stats.setTotalDays(normalDays + lateDays);
 
         return Result.success(stats);
     }
 
     @Override
-    @Transactional(rollbackFor = Exception.class)
-    public Result<AttendanceRecord> updateRecord(Long id, AttendanceRecord record) {
-        Optional<AttendanceRecord> existingOpt = attendanceRecordRepository.findById(id);
-        if (!existingOpt.isPresent()) {
-            return Result.error("打卡记录不存在");
+    public PageResult<AttendanceRecordDTO> getRecords(Long employeeId, String month, int page, int size) {
+        Pageable pageable = PageRequest.of(page - 1, size);
+
+        Page<AttendanceRecord> recordsPage;
+        if (StrUtil.isNotBlank(month)) {
+            YearMonth yearMonth = YearMonth.parse(month, DateTimeFormatter.ofPattern("yyyy-MM"));
+            LocalDate startDate = yearMonth.atDay(1);
+            LocalDate endDate = yearMonth.atEndOfMonth();
+            recordsPage = attendanceRecordRepository
+                    .findByEmployeeIdAndDateRange(employeeId, startDate, endDate, pageable);
+        } else {
+            recordsPage = attendanceRecordRepository.findByEmployeeIdOrderByAttendanceDateDesc(employeeId, pageable);
         }
 
-        AttendanceRecord existing = existingOpt.get();
-        if (record.getCheckinTime() != null) {
-            existing.setCheckinTime(record.getCheckinTime());
+        List<AttendanceRecordDTO> dtos = recordsPage.getContent().stream()
+                .map(this::convertToDTO)
+                .collect(Collectors.toList());
+
+        return PageResult.of(dtos, recordsPage.getTotalElements(), page, size);
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public Result<AttendanceRecordDTO> updateRecord(Long id, AttendanceRecordDTO dto) {
+        Optional<AttendanceRecord> recordOpt = attendanceRecordRepository.findById(id);
+        if (!recordOpt.isPresent()) {
+            return Result.error("Record not found");
         }
-        if (record.getCheckoutTime() != null) {
-            existing.setCheckoutTime(record.getCheckoutTime());
+
+        AttendanceRecord existing = recordOpt.get();
+        if (dto.getCheckinTime() != null) {
+            existing.setCheckinTime(dto.getCheckinTime());
         }
-        if (record.getCheckinStatus() != null) {
-            existing.setCheckinStatus(record.getCheckinStatus());
+        if (dto.getCheckoutTime() != null) {
+            existing.setCheckoutTime(dto.getCheckoutTime());
         }
-        if (record.getCheckoutStatus() != null) {
-            existing.setCheckoutStatus(record.getCheckoutStatus());
+        if (dto.getCheckinStatus() != null) {
+            existing.setCheckinStatus(dto.getCheckinStatus());
         }
-        if (record.getRemark() != null) {
-            existing.setRemark(record.getRemark());
+        if (dto.getCheckoutStatus() != null) {
+            existing.setCheckoutStatus(dto.getCheckoutStatus());
         }
 
         if (existing.getCheckinTime() != null && existing.getCheckoutTime() != null) {
@@ -301,14 +242,14 @@ public class AttendanceServiceImpl implements AttendanceService {
             existing.setWorkDuration((int) duration.toMinutes());
         }
 
-        return Result.success(attendanceRecordRepository.save(existing));
+        return Result.success(convertToDTO(attendanceRecordRepository.save(existing)));
     }
 
     @Override
     @Transactional(rollbackFor = Exception.class)
     public Result<Void> deleteRecord(Long id) {
         if (!attendanceRecordRepository.existsById(id)) {
-            return Result.error("打卡记录不存在");
+            return Result.error("Record not found");
         }
         attendanceRecordRepository.deleteById(id);
         return Result.success();
@@ -318,7 +259,7 @@ public class AttendanceServiceImpl implements AttendanceService {
     public Result<AttendanceRecordDTO> getRecordById(Long id) {
         Optional<AttendanceRecord> recordOpt = attendanceRecordRepository.findById(id);
         if (!recordOpt.isPresent()) {
-            return Result.error("打卡记录不存在");
+            return Result.error("Record not found");
         }
         return Result.success(convertToDTO(recordOpt.get()));
     }
@@ -347,22 +288,6 @@ public class AttendanceServiceImpl implements AttendanceService {
         return earthRadius * c;
     }
 
-    private boolean validateCheckinMethod(CheckinRequest request) {
-        String method = request.getMethod();
-        switch (method) {
-            case "face":
-                return StrUtil.isNotBlank(request.getFaceData());
-            case "fingerprint":
-                return StrUtil.isNotBlank(request.getFingerprintData());
-            case "qrcode":
-                return StrUtil.isNotBlank(request.getQrcodeData());
-            case "gps":
-                return request.getLatitude() != null && request.getLongitude() != null;
-            default:
-                return false;
-        }
-    }
-
     private AttendanceRecordDTO convertToDTO(AttendanceRecord record) {
         AttendanceRecordDTO dto = new AttendanceRecordDTO();
         dto.setId(record.getId());
@@ -377,19 +302,6 @@ public class AttendanceServiceImpl implements AttendanceService {
         dto.setCheckinStatus(record.getCheckinStatus());
         dto.setCheckoutStatus(record.getCheckoutStatus());
         dto.setWorkDuration(record.getWorkDuration());
-        dto.setRemark(record.getRemark());
-
-        employeeRepository.findById(record.getEmployeeId())
-                .ifPresent(emp -> dto.setEmployeeName(emp.getName()));
-
-        String statusText = "正常";
-        if ("late".equals(record.getCheckinStatus())) {
-            statusText = "迟到";
-        } else if ("early".equals(record.getCheckoutStatus())) {
-            statusText = "早退";
-        }
-        dto.setStatusText(statusText);
-
         return dto;
     }
 }

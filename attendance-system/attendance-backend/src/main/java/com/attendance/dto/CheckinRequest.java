@@ -7,10 +7,10 @@ import lombok.Data;
 @Data
 public class CheckinRequest {
 
-    @NotNull(message = "员工ID不能为空")
+    @NotNull(message = "Employee ID is required")
     private Long employeeId;
 
-    @NotBlank(message = "打卡方式不能为空")
+    @NotBlank(message = "Check-in method is required")
     private String method;
 
     private Double latitude;

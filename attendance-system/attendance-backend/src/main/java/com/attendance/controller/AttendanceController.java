@@ -1,26 +1,28 @@
 package com.attendance.controller;
 
+import com.attendance.common.PageResult;
 import com.attendance.common.Result;
 import com.attendance.dto.*;
 import com.attendance.service.AttendanceService;
+import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.*;
 
 import javax.validation.Valid;
 
 @RestController
 @RequestMapping("/api/attendance")
-@lombok.RequiredArgsConstructor
+@RequiredArgsConstructor
 public class AttendanceController {
 
     private final AttendanceService attendanceService;
 
     @PostMapping("/checkin")
-    public Result<CheckinResponse> checkin(@Valid @RequestBody CheckinRequest request) {
+    public Result<AttendanceRecordDTO> checkin(@Valid @RequestBody CheckinRequest request) {
         return attendanceService.checkin(request);
     }
 
     @PostMapping("/checkout")
-    public Result<CheckinResponse> checkout(@Valid @RequestBody CheckinRequest request) {
+    public Result<AttendanceRecordDTO> checkout(@Valid @RequestBody CheckinRequest request) {
         return attendanceService.checkout(request);
     }
 
@@ -30,23 +32,19 @@ public class AttendanceController {
     }
 
     @GetMapping("/history")
-    public Result<?> getHistory(
+    public Result<PageResult<AttendanceRecordDTO>> getHistory(
             @RequestParam Long employeeId,
             @RequestParam(required = false) String month,
-            @RequestParam(required = false, defaultValue = "1") Integer pageNum,
-            @RequestParam(required = false, defaultValue = "20") Integer pageSize,
-            @RequestParam(required = false, defaultValue = "false") Boolean paged) {
-        if (Boolean.TRUE.equals(paged)) {
-            return attendanceService.getHistoryPage(employeeId, month, pageNum, pageSize);
-        }
-        return attendanceService.getHistory(employeeId, month);
+            @RequestParam(defaultValue = "1") Integer pageNum,
+            @RequestParam(defaultValue = "10") Integer pageSize) {
+        return Result.success(attendanceService.getRecords(employeeId, month, pageNum, pageSize));
     }
 
     @GetMapping("/stats")
     public Result<AttendanceStatsDTO> getStats(
             @RequestParam Long employeeId,
             @RequestParam(required = false) String month) {
-        return attendanceService.getStats(employeeId, month);
+        return attendanceService.getMonthlyStats(employeeId, month);
     }
 
     @GetMapping("/{id}")
@@ -55,22 +53,12 @@ public class AttendanceController {
     }
 
     @PutMapping("/{id}")
-    public Result<?> updateRecord(@PathVariable Long id, @RequestBody AttendanceRecordDTO record) {
-        return attendanceService.updateRecord(id, convertToEntity(record));
+    public Result<AttendanceRecordDTO> updateRecord(@PathVariable Long id, @RequestBody AttendanceRecordDTO record) {
+        return attendanceService.updateRecord(id, record);
     }
 
     @DeleteMapping("/{id}")
     public Result<Void> deleteRecord(@PathVariable Long id) {
         return attendanceService.deleteRecord(id);
-    }
-
-    private com.attendance.entity.AttendanceRecord convertToEntity(AttendanceRecordDTO dto) {
-        com.attendance.entity.AttendanceRecord record = new com.attendance.entity.AttendanceRecord();
-        record.setCheckinTime(dto.getCheckinTime());
-        record.setCheckoutTime(dto.getCheckoutTime());
-        record.setCheckinStatus(dto.getCheckinStatus());
-        record.setCheckoutStatus(dto.getCheckoutStatus());
-        record.setRemark(dto.getRemark());
-        return record;
     }
 }

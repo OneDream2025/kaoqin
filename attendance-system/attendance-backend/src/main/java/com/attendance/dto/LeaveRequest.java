@@ -7,19 +7,19 @@ import java.time.LocalDate;
 @Data
 public class LeaveRequest {
 
-    @NotNull(message = "员工ID不能为空")
+    @NotNull(message = "Employee ID is required")
     private Long employeeId;
 
-    @NotNull(message = "请假类型不能为空")
+    @NotNull(message = "Leave type is required")
     private String leaveType;
 
-    @NotNull(message = "开始日期不能为空")
+    @NotNull(message = "Start date is required")
     private LocalDate startDate;
 
-    @NotNull(message = "结束日期不能为空")
+    @NotNull(message = "End date is required")
     private LocalDate endDate;
 
-    @NotNull(message = "请假原因不能为空")
+    @NotNull(message = "Reason is required")
     private String reason;
 
     private String emergencyContact;

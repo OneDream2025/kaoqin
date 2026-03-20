@@ -23,7 +23,7 @@ public class EmployeeServiceImpl implements EmployeeService {
     @Transactional(rollbackFor = Exception.class)
     public Result<Employee> create(Employee employee) {
         if (employeeRepository.existsByEmployeeNo(employee.getEmployeeNo())) {
-            return Result.error("员工工号已存在");
+            return Result.error("Employee number already exists");
         }
         employee.setStatus("active");
         Employee saved = employeeRepository.save(employee);
@@ -35,7 +35,7 @@ public class EmployeeServiceImpl implements EmployeeService {
     public Result<Employee> update(Employee employee) {
         Optional<Employee> existingOpt = employeeRepository.findById(employee.getId());
         if (!existingOpt.isPresent()) {
-            return Result.error("员工不存在");
+            return Result.error("Employee not found");
         }
 
         Employee existing = existingOpt.get();
@@ -71,7 +71,7 @@ public class EmployeeServiceImpl implements EmployeeService {
     @Transactional(rollbackFor = Exception.class)
     public Result<Void> delete(Long id) {
         if (!employeeRepository.existsById(id)) {
-            return Result.error("员工不存在");
+            return Result.error("Employee not found");
         }
         employeeRepository.deleteById(id);
         return Result.success();
@@ -81,7 +81,7 @@ public class EmployeeServiceImpl implements EmployeeService {
     public Result<Employee> getById(Long id) {
         Optional<Employee> employeeOpt = employeeRepository.findById(id);
         if (!employeeOpt.isPresent()) {
-            return Result.error("员工不存在");
+            return Result.error("Employee not found");
         }
         return Result.success(employeeOpt.get());
     }
@@ -96,7 +96,7 @@ public class EmployeeServiceImpl implements EmployeeService {
     public Result<Employee> getByEmployeeNo(String employeeNo) {
         Optional<Employee> employeeOpt = employeeRepository.findByEmployeeNo(employeeNo);
         if (!employeeOpt.isPresent()) {
-            return Result.error("员工不存在");
+            return Result.error("Employee not found");
         }
         return Result.success(employeeOpt.get());
     }
