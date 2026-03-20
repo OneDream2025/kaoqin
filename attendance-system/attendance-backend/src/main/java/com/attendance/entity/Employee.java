@@ -31,6 +31,12 @@ public class Employee {
     @Column(name = "email", length = 100)
     private String email;
 
+    @Column(name = "password", length = 255)
+    private String password;
+
+    @Column(name = "role", length = 50)
+    private String role;
+
     @Column(name = "face_data", columnDefinition = "TEXT")
     private String faceData;
 
