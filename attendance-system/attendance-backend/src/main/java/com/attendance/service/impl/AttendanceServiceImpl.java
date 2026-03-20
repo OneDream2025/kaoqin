@@ -62,22 +62,22 @@ public class AttendanceServiceImpl implements AttendanceService {
 
         Optional<Employee> employeeOpt = employeeRepository.findById(employeeId);
         if (!employeeOpt.isPresent()) {
-            return Result.error("员工不存在");
+            return Result.error("Employee not found");
         }
 
         if (!validateLocation(request.getLatitude(), request.getLongitude())) {
-            return Result.error("不在有效打卡范围内");
+            return Result.error("Outside valid check-in range");
         }
 
         if (!validateCheckinMethod(request)) {
-            return Result.error("打卡验证失败，请重试");
+            return Result.error("Verification failed, please try again");
         }
 
         Optional<AttendanceRecord> existingRecord = attendanceRecordRepository
                 .findByEmployeeIdAndAttendanceDate(employeeId, today);
 
         if (existingRecord.isPresent() && existingRecord.get().getCheckinTime() != null) {
-            return Result.error("今日已完成上班打卡");
+            return Result.error("You have already checked in today");
         }
 
         AttendanceRecord record = existingRecord.orElse(new AttendanceRecord());
@@ -101,7 +101,7 @@ public class AttendanceServiceImpl implements AttendanceService {
         response.setCheckinStatus(checkinStatus);
         response.setCheckinMethod(request.getMethod());
         response.setIsLate("late".equals(checkinStatus));
-        response.setMessage("late".equals(checkinStatus) ? "您已迟到，但已完成上班打卡" : "您已成功完成上班打卡");
+        response.setMessage("late".equals(checkinStatus) ? "You are late, but check-in completed successfully" : "Check-in successful");
 
         return Result.success(response);
     }
@@ -115,24 +115,24 @@ public class AttendanceServiceImpl implements AttendanceService {
 
         Optional<Employee> employeeOpt = employeeRepository.findById(employeeId);
         if (!employeeOpt.isPresent()) {
-            return Result.error("员工不存在");
+            return Result.error("Employee not found");
         }
 
         if (!validateLocation(request.getLatitude(), request.getLongitude())) {
-            return Result.error("不在有效打卡范围内");
+            return Result.error("Outside valid check-out range");
         }
 
         Optional<AttendanceRecord> recordOpt = attendanceRecordRepository
                 .findByEmployeeIdAndAttendanceDate(employeeId, today);
 
         if (!recordOpt.isPresent() || recordOpt.get().getCheckinTime() == null) {
-            return Result.error("请先完成上班打卡");
+            return Result.error("You have not checked in yet");
         }
 
         AttendanceRecord record = recordOpt.get();
 
         if (record.getCheckoutTime() != null) {
-            return Result.error("今日已完成下班打卡");
+            return Result.error("You have already checked out today");
         }
 
         record.setCheckoutTime(now);
@@ -161,7 +161,7 @@ public class AttendanceServiceImpl implements AttendanceService {
         response.setCheckoutMethod(request.getMethod());
         response.setIsEarly("early".equals(checkoutStatus));
         response.setWorkDuration(record.getWorkDuration());
-        response.setMessage("early".equals(checkoutStatus) ? "您已早退，但已完成下班打卡" : "您已成功完成下班打卡");
+        response.setMessage("early".equals(checkoutStatus) ? "You are leaving early, but check-out completed successfully" : "Check-out successful");
 
         return Result.success(response);
     }
@@ -276,7 +276,7 @@ public class AttendanceServiceImpl implements AttendanceService {
     public Result<AttendanceRecord> updateRecord(Long id, AttendanceRecord record) {
         Optional<AttendanceRecord> existingOpt = attendanceRecordRepository.findById(id);
         if (!existingOpt.isPresent()) {
-            return Result.error("打卡记录不存在");
+            return Result.error("Attendance record not found");
         }
 
         AttendanceRecord existing = existingOpt.get();
@@ -308,7 +308,7 @@ public class AttendanceServiceImpl implements AttendanceService {
     @Transactional(rollbackFor = Exception.class)
     public Result<Void> deleteRecord(Long id) {
         if (!attendanceRecordRepository.existsById(id)) {
-            return Result.error("打卡记录不存在");
+            return Result.error("Attendance record not found");
         }
         attendanceRecordRepository.deleteById(id);
         return Result.success();
@@ -318,7 +318,7 @@ public class AttendanceServiceImpl implements AttendanceService {
     public Result<AttendanceRecordDTO> getRecordById(Long id) {
         Optional<AttendanceRecord> recordOpt = attendanceRecordRepository.findById(id);
         if (!recordOpt.isPresent()) {
-            return Result.error("打卡记录不存在");
+            return Result.error("Attendance record not found");
         }
         return Result.success(convertToDTO(recordOpt.get()));
     }
@@ -382,11 +382,11 @@ public class AttendanceServiceImpl implements AttendanceService {
         employeeRepository.findById(record.getEmployeeId())
                 .ifPresent(emp -> dto.setEmployeeName(emp.getName()));
 
-        String statusText = "正常";
+        String statusText = "Normal";
         if ("late".equals(record.getCheckinStatus())) {
-            statusText = "迟到";
+            statusText = "Late";
         } else if ("early".equals(record.getCheckoutStatus())) {
-            statusText = "早退";
+            statusText = "Early leave";
         }
         dto.setStatusText(statusText);
 

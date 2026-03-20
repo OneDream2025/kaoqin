@@ -6,12 +6,14 @@ com\attendance\service\impl\LeaveServiceImpl.class
 com\attendance\service\LeaveService.class
 com\attendance\dto\LeaveApplicationDTO.class
 com\attendance\dto\AttendanceRecordDTO.class
+com\attendance\config\SecurityConfig.class
 com\attendance\AttendanceApplication.class
 com\attendance\common\Result.class
 com\attendance\common\GlobalExceptionHandler.class
 com\attendance\repository\LeaveApplicationRepository.class
 com\attendance\controller\ExceptionController.class
 com\attendance\config\ValidatorConfig.class
+com\attendance\dto\UserInfoVO.class
 com\attendance\service\impl\AttendanceServiceImpl.class
 com\attendance\dto\LeaveRequest.class
 com\attendance\service\impl\ExceptionServiceImpl.class
@@ -24,8 +26,11 @@ com\attendance\service\ExceptionService.class
 com\attendance\dto\CheckinRequest.class
 com\attendance\dto\CheckinResponse.class
 com\attendance\controller\AttendanceController.class
+com\attendance\dto\LoginRequest.class
+com\attendance\controller\AuthController.class
 com\attendance\service\impl\EmployeeServiceImpl.class
 com\attendance\config\EncodingConfig.class
+com\attendance\dto\LoginResponse.class
 com\attendance\dto\AttendanceStatsDTO.class
 com\attendance\config\WebConfig.class
 com\attendance\service\AttendanceService.class
