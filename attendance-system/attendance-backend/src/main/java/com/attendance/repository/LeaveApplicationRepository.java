@@ -36,4 +36,11 @@ public interface LeaveApplicationRepository extends JpaRepository<LeaveApplicati
             @Param("employeeId") Long employeeId,
             @Param("startDate") LocalDate startDate,
             @Param("endDate") LocalDate endDate);
+
+    @Query("SELECT COUNT(la) FROM LeaveApplication la WHERE la.employeeId = :employeeId " +
+           "AND la.startDate <= :endDate AND la.endDate >= :startDate")
+    Integer countByEmployeeIdAndDateRange(
+            @Param("employeeId") Long employeeId,
+            @Param("startDate") LocalDate startDate,
+            @Param("endDate") LocalDate endDate);
 }

@@ -47,11 +47,11 @@ public class LeaveServiceImpl implements LeaveService {
 
         Optional<Employee> employeeOpt = employeeRepository.findById(employeeId);
         if (!employeeOpt.isPresent()) {
-            return Result.error("员工不存在");
+            return Result.error("Employee not found");
         }
 
         if (request.getEndDate().isBefore(request.getStartDate())) {
-            return Result.error("结束日期不能早于开始日期");
+            return Result.error("End date cannot be earlier than start date");
         }
 
         long days = ChronoUnit.DAYS.between(request.getStartDate(), request.getEndDate()) + 1;
@@ -86,16 +86,16 @@ public class LeaveServiceImpl implements LeaveService {
     public Result<Void> cancel(Long id, Long employeeId) {
         Optional<LeaveApplication> appOpt = leaveApplicationRepository.findById(id);
         if (!appOpt.isPresent()) {
-            return Result.error("申请不存在");
+            return Result.error("Application not found");
         }
 
         LeaveApplication app = appOpt.get();
         if (!app.getEmployeeId().equals(employeeId)) {
-            return Result.error("无权操作此申请");
+            return Result.error("No permission to operate this application");
         }
 
         if (!STATUS_PENDING.equals(app.getStatus())) {
-            return Result.error("只能撤销待审批的申请");
+            return Result.error("Only pending applications can be cancelled");
         }
 
         app.setStatus(STATUS_CANCELLED);
@@ -108,7 +108,7 @@ public class LeaveServiceImpl implements LeaveService {
     public Result<LeaveApplicationDTO> getById(Long id) {
         Optional<LeaveApplication> appOpt = leaveApplicationRepository.findById(id);
         if (!appOpt.isPresent()) {
-            return Result.error("申请不存在");
+            return Result.error("Application not found");
         }
         return Result.success(convertToDTO(appOpt.get()));
     }
@@ -141,12 +141,12 @@ public class LeaveServiceImpl implements LeaveService {
     public Result<LeaveApplication> approve(Long id, Long approverId, String status, String remark) {
         Optional<LeaveApplication> appOpt = leaveApplicationRepository.findById(id);
         if (!appOpt.isPresent()) {
-            return Result.error("申请不存在");
+            return Result.error("Application not found");
         }
 
         LeaveApplication app = appOpt.get();
         if (!STATUS_PENDING.equals(app.getStatus())) {
-            return Result.error("该申请已处理");
+            return Result.error("Application already processed");
         }
 
         app.setStatus(status);
@@ -198,11 +198,11 @@ public class LeaveServiceImpl implements LeaveService {
 
         if ("annual".equals(leaveType)) {
             if (balance.getAnnualRemaining() < days) {
-                return Result.error("年假余额不足！当前余额：" + balance.getAnnualRemaining() + "天");
+                return Result.error("Insufficient annual leave balance. Current: " + balance.getAnnualRemaining() + " days");
             }
         } else if ("sick".equals(leaveType)) {
             if (balance.getSickRemaining() < days) {
-                return Result.error("病假余额不足！当前余额：" + balance.getSickRemaining() + "天");
+                return Result.error("Insufficient sick leave balance. Current: " + balance.getSickRemaining() + " days");
             }
         }
 
@@ -266,17 +266,17 @@ public class LeaveServiceImpl implements LeaveService {
     private String getLeaveTypeName(String type) {
         switch (type) {
             case "annual":
-                return "年假";
+                return "Annual Leave";
             case "sick":
-                return "病假";
+                return "Sick Leave";
             case "personal":
-                return "事假";
+                return "Personal Leave";
             case "marriage":
-                return "婚假";
+                return "Marriage Leave";
             case "maternity":
-                return "产假";
+                return "Maternity Leave";
             case "funeral":
-                return "丧假";
+                return "Funeral Leave";
             default:
                 return type;
         }
@@ -285,13 +285,13 @@ public class LeaveServiceImpl implements LeaveService {
     private String getStatusName(String status) {
         switch (status) {
             case STATUS_PENDING:
-                return "待审批";
+                return "Pending";
             case STATUS_APPROVED:
-                return "已批准";
+                return "Approved";
             case STATUS_REJECTED:
-                return "已拒绝";
+                return "Rejected";
             case STATUS_CANCELLED:
-                return "已撤销";
+                return "Cancelled";
             default:
                 return status;
         }

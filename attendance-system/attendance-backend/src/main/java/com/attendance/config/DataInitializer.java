@@ -32,15 +32,15 @@ public class DataInitializer implements CommandLineRunner {
         if (!existingEmployee.isPresent()) {
             Employee employee = new Employee();
             employee.setEmployeeNo(defaultEmployeeNo);
-            employee.setName("张三");
-            employee.setDepartment("技术部");
-            employee.setPosition("软件工程师");
+            employee.setName("Default User");
+            employee.setDepartment("IT Department");
+            employee.setPosition("Software Engineer");
             employee.setPhone("13800138000");
-            employee.setEmail("zhangsan@example.com");
+            employee.setEmail("user@example.com");
             employee.setStatus("active");
 
             employee = employeeRepository.save(employee);
-            log.info("初始化默认员工: {}", employee.getName());
+            log.info("Initialized default employee: {}", employee.getName());
 
             LeaveBalance balance = new LeaveBalance();
             balance.setEmployeeId(employee.getId());
@@ -52,7 +52,7 @@ public class DataInitializer implements CommandLineRunner {
             balance.setPersonalUsed(0);
 
             leaveBalanceRepository.save(balance);
-            log.info("初始化员工假期余额");
+            log.info("Initialized employee leave balance");
         }
     }
 }

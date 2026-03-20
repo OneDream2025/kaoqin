@@ -51,7 +51,7 @@ public class ExceptionServiceImpl implements ExceptionService {
     public Result<ExceptionRecord> update(Long id, ExceptionRecord record) {
         Optional<ExceptionRecord> existingOpt = exceptionRecordRepository.findById(id);
         if (!existingOpt.isPresent()) {
-            return Result.error("异常记录不存在");
+            return Result.error("Exception record not found");
         }
 
         ExceptionRecord existing = existingOpt.get();
@@ -72,7 +72,7 @@ public class ExceptionServiceImpl implements ExceptionService {
     @Transactional(rollbackFor = Exception.class)
     public Result<Void> delete(Long id) {
         if (!exceptionRecordRepository.existsById(id)) {
-            return Result.error("异常记录不存在");
+            return Result.error("Exception record not found");
         }
         exceptionRecordRepository.deleteById(id);
         return Result.success();
@@ -82,7 +82,7 @@ public class ExceptionServiceImpl implements ExceptionService {
     public Result<ExceptionRecord> getById(Long id) {
         Optional<ExceptionRecord> recordOpt = exceptionRecordRepository.findById(id);
         if (!recordOpt.isPresent()) {
-            return Result.error("异常记录不存在");
+            return Result.error("Exception record not found");
         }
         return Result.success(recordOpt.get());
     }
@@ -107,12 +107,12 @@ public class ExceptionServiceImpl implements ExceptionService {
     public Result<ExceptionRecord> approve(Long id, Long approverId, String status, String remark) {
         Optional<ExceptionRecord> recordOpt = exceptionRecordRepository.findById(id);
         if (!recordOpt.isPresent()) {
-            return Result.error("异常记录不存在");
+            return Result.error("Exception record not found");
         }
 
         ExceptionRecord record = recordOpt.get();
         if (!STATUS_PENDING.equals(record.getStatus())) {
-            return Result.error("该记录已处理");
+            return Result.error("Record already processed");
         }
 
         record.setStatus(status);
