@@ -7,7 +7,7 @@ import com.attendance.entity.ExceptionRecord;
 import com.attendance.service.ExceptionService;
 import org.springframework.web.bind.annotation.*;
 
-import javax.validation.Valid;
+import jakarta.validation.Valid;
 import java.util.List;
 
 @RestController

@@ -5,7 +5,7 @@ import com.attendance.entity.Employee;
 import com.attendance.service.EmployeeService;
 import org.springframework.web.bind.annotation.*;
 
-import javax.validation.Valid;
+import jakarta.validation.Valid;
 import java.util.List;
 
 @RestController

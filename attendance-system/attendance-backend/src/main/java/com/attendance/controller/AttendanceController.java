@@ -5,7 +5,7 @@ import com.attendance.dto.*;
 import com.attendance.service.AttendanceService;
 import org.springframework.web.bind.annotation.*;
 
-import javax.validation.Valid;
+import jakarta.validation.Valid;
 
 @RestController
 @RequestMapping("/api/attendance")
