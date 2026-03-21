@@ -2,6 +2,7 @@ package com.attendance.entity;
 
 import javax.persistence.*;
 import lombok.Data;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 
 @Data
@@ -23,7 +24,7 @@ public class ExceptionRecord {
     private String exceptionType;
 
     @Column(name = "exception_date", nullable = false)
-    private LocalDateTime exceptionDate;
+    private LocalDate exceptionDate;
 
     @Column(name = "reason", length = 500)
     private String reason;
