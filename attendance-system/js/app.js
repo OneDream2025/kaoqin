@@ -1,4 +1,7 @@
-// 应用状态管理
+const API_BASE_URL = 'http://localhost:8080/api';
+
+const CURRENT_EMPLOYEE_ID = 1;
+
 const appState = {
     checkinStatus: {
         checkedIn: false,
@@ -6,39 +9,16 @@ const appState = {
         checkinTime: null,
         checkoutTime: null
     },
-    leaveApplications: [
-        {
-            id: 1,
-            type: '病假',
-            startDate: '2026-03-15',
-            endDate: '2026-03-16',
-            days: 2,
-            reason: '感冒发烧，需要在家休息',
-            status: 'approved'
-        },
-        {
-            id: 2,
-            type: '事假',
-            startDate: '2026-03-20',
-            endDate: '2026-03-20',
-            days: 1,
-            reason: '处理个人事务',
-            status: 'pending'
-        }
-    ],
-    checkinHistory: [
-        { date: '2026-03-18', type: 'checkin', checkinTime: '08:55', checkoutTime: '18:02', status: 'normal' },
-        { date: '2026-03-17', type: 'checkin', checkinTime: '09:05', checkoutTime: '18:30', status: 'late' },
-        { date: '2026-03-16', type: 'leave', leaveType: '病假', status: 'approved' },
-        { date: '2026-03-15', type: 'leave', leaveType: '病假', status: 'approved' },
-        { date: '2026-03-14', type: 'checkin', checkinTime: '08:45', checkoutTime: '17:30', status: 'normal' },
-        { date: '2026-03-13', type: 'checkin', checkinTime: '08:50', checkoutTime: '18:15', status: 'normal' },
-        { date: '2026-03-12', type: 'checkin', checkinTime: '08:58', checkoutTime: '18:00', status: 'normal' },
-        { date: '2026-03-11', type: 'checkin', checkinTime: '08:30', checkoutTime: '17:45', status: 'normal' }
-    ]
+    leaveBalance: {
+        annual: 5,
+        sick: 3,
+        personal: 0
+    },
+    leaveApplications: [],
+    checkinHistory: [],
+    currentMethod: 'face'
 };
 
-// DOM元素
 const elements = {
     navItems: document.querySelectorAll('.nav-item'),
     pages: document.querySelectorAll('.page'),
@@ -70,23 +50,160 @@ const elements = {
     locationText: document.getElementById('locationText')
 };
 
-// 初始化应用
-function initApp() {
+async function apiRequest(url, options = {}) {
+    const defaultOptions = {
+        headers: {
+            'Content-Type': 'application/json'
+        }
+    };
+    
+    const response = await fetch(API_BASE_URL + url, { ...defaultOptions, ...options });
+    const data = await response.json();
+    
+    if (data.code !== 200) {
+        throw new Error(data.message || '请求失败');
+    }
+    
+    return data.data;
+}
+
+async function initApp() {
     setTodayDate();
     bindEvents();
-    renderLeaveStatus();
-    renderRecordList();
+    await loadTodayRecord();
+    await loadLeaveBalance();
+    await loadLeaveApplications();
+    await loadHistory();
     setDefaultDates();
 }
 
-// 设置今天日期
+async function loadTodayRecord() {
+    try {
+        const record = await apiRequest(`/attendance/today?employeeId=${CURRENT_EMPLOYEE_ID}`);
+        
+        if (record && record.checkinTime) {
+            appState.checkinStatus.checkedIn = true;
+            appState.checkinStatus.checkinTime = record.checkinTime;
+            
+            elements.checkinTime.textContent = record.checkinTime;
+            elements.checkinStatus.textContent = record.checkinStatus === 'late' ? '迟到' : '已打卡';
+            elements.checkinStatus.className = record.checkinStatus === 'late' ? 'status-text not-checked' : 'status-text checked';
+            elements.checkinBtn.disabled = true;
+            elements.checkoutBtn.disabled = false;
+        }
+        
+        if (record && record.checkoutTime) {
+            appState.checkinStatus.checkedOut = true;
+            appState.checkinStatus.checkoutTime = record.checkoutTime;
+            
+            elements.checkoutTime.textContent = record.checkoutTime;
+            elements.checkoutStatus.textContent = record.checkoutStatus === 'early' ? '早退' : '已打卡';
+            elements.checkoutStatus.className = record.checkoutStatus === 'early' ? 'status-text not-checked' : 'status-text checked';
+            elements.checkoutBtn.disabled = true;
+        }
+    } catch (error) {
+        console.log('加载今日打卡记录:', error.message);
+    }
+}
+
+async function loadLeaveBalance() {
+    try {
+        const balance = await apiRequest(`/leave/balance?employeeId=${CURRENT_EMPLOYEE_ID}`);
+        
+        appState.leaveBalance.annual = balance.annualRemaining || 0;
+        appState.leaveBalance.sick = balance.sickRemaining || 0;
+        appState.leaveBalance.personal = balance.personalUsed || 0;
+        
+        updateLeaveBalanceDisplay();
+    } catch (error) {
+        console.log('加载假期余额:', error.message);
+    }
+}
+
+async function loadLeaveApplications() {
+    try {
+        const applications = await apiRequest(`/leave/list?employeeId=${CURRENT_EMPLOYEE_ID}`);
+        
+        appState.leaveApplications = applications.map(app => ({
+            id: app.id,
+            type: app.leaveTypeName,
+            typeKey: app.leaveType,
+            startDate: app.startDate,
+            endDate: app.endDate,
+            days: app.days,
+            reason: app.reason,
+            status: app.status,
+            isEmergency: app.isEmergency
+        }));
+        
+        renderLeaveStatus();
+    } catch (error) {
+        console.log('加载请假申请:', error.message);
+    }
+}
+
+async function loadHistory() {
+    try {
+        const month = elements.historyMonth.value || getCurrentMonth();
+        const records = await apiRequest(`/attendance/history?employeeId=${CURRENT_EMPLOYEE_ID}&month=${month}`);
+        
+        appState.checkinHistory = records.map(record => ({
+            id: record.id,
+            date: record.attendanceDate,
+            type: 'checkin',
+            checkinTime: record.checkinTime || '--:--',
+            checkoutTime: record.checkoutTime || '--:--',
+            status: record.checkinStatus || 'normal'
+        }));
+        
+        renderRecordList();
+        await loadStats(month);
+    } catch (error) {
+        console.log('加载历史记录:', error.message);
+    }
+}
+
+async function loadStats(month) {
+    try {
+        const stats = await apiRequest(`/attendance/stats?employeeId=${CURRENT_EMPLOYEE_ID}&month=${month}`);
+        
+        document.querySelector('.stat-item:nth-child(1) .stat-value').textContent = stats.normalDays || 0;
+        document.querySelector('.stat-item:nth-child(2) .stat-value').textContent = stats.lateDays || 0;
+        document.querySelector('.stat-item:nth-child(3) .stat-value').textContent = stats.earlyDays || 0;
+        document.querySelector('.stat-item:nth-child(4) .stat-value').textContent = stats.leaveDays || 0;
+        document.querySelector('.stat-item:nth-child(5) .stat-value').textContent = stats.absentDays || 0;
+    } catch (error) {
+        console.log('加载统计数据:', error.message);
+    }
+}
+
+function getCurrentMonth() {
+    const now = new Date();
+    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+}
+
+function updateLeaveBalanceDisplay() {
+    const annualBalance = document.querySelector('.balance-card:nth-child(1) .balance-number');
+    const sickBalance = document.querySelector('.balance-card:nth-child(2) .balance-number');
+    const personalUsed = document.querySelector('.balance-card:nth-child(3) .balance-number');
+    
+    if (annualBalance) {
+        annualBalance.innerHTML = appState.leaveBalance.annual + '<span class="balance-unit">天</span>';
+    }
+    if (sickBalance) {
+        sickBalance.innerHTML = appState.leaveBalance.sick + '<span class="balance-unit">天</span>';
+    }
+    if (personalUsed) {
+        personalUsed.innerHTML = appState.leaveBalance.personal + '<span class="balance-unit">天</span>';
+    }
+}
+
 function setTodayDate() {
     const today = new Date();
     const options = { year: 'numeric', month: 'long', day: 'numeric', weekday: 'long' };
     elements.todayDate.textContent = today.toLocaleDateString('zh-CN', options);
 }
 
-// 设置默认日期
 function setDefaultDates() {
     const today = new Date();
     const tomorrow = new Date(today);
@@ -104,9 +221,7 @@ function setDefaultDates() {
     calculateLeaveDays();
 }
 
-// 绑定事件
 function bindEvents() {
-    // 导航切换
     elements.navItems.forEach(item => {
         item.addEventListener('click', (e) => {
             e.preventDefault();
@@ -115,44 +230,39 @@ function bindEvents() {
         });
     });
 
-    // 打卡按钮
     elements.checkinBtn.addEventListener('click', handleCheckin);
     elements.checkoutBtn.addEventListener('click', handleCheckout);
 
-    // 表单提交
     elements.leaveForm.addEventListener('submit', handleLeaveSubmit);
 
-    // 日期变化计算天数
     elements.startDate.addEventListener('change', calculateLeaveDays);
     elements.endDate.addEventListener('change', calculateLeaveDays);
 
-    // 弹窗关闭
     elements.modalClose.addEventListener('click', closeModal);
     elements.modal.addEventListener('click', (e) => {
-        if (e.target === elements.modal && closeModal());
+        if (e.target === elements.modal) closeModal();
     });
 
-    // 移动端菜单
     elements.mobileToggle.addEventListener('click', () => {
         elements.navMenu.classList.toggle('active');
     });
 
-    // 打卡方式选择
     elements.methodItems.forEach(item => {
         item.addEventListener('click', () => {
             elements.methodItems.forEach(i => i.classList.remove('active'));
             item.classList.add('active');
+            const input = item.querySelector('input');
+            if (input) {
+                appState.currentMethod = input.value;
+            }
         });
     });
 
-    // 历史记录筛选
     elements.historyType.addEventListener('change', renderRecordList);
-    elements.historyMonth.addEventListener('change', renderRecordList);
+    elements.historyMonth.addEventListener('change', loadHistory);
 }
 
-// 页面切换
 function switchPage(pageName) {
-    // 更新导航状态
     elements.navItems.forEach(item => {
         item.classList.remove('active');
         if (item.dataset.page === pageName) {
@@ -160,7 +270,6 @@ function switchPage(pageName) {
         }
     });
 
-    // 更新页面显示
     elements.pages.forEach(page => {
         page.classList.remove('active');
         if (page.id === `${pageName}-page`) {
@@ -168,97 +277,121 @@ function switchPage(pageName) {
         }
     });
 
-    // 关闭移动端菜单
     elements.navMenu.classList.remove('active');
-}
-
-// 上班打卡
-function handleCheckin() {
-    const now = new Date();
-    const timeStr = now.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
-
-    appState.checkinStatus.checkedIn = true;
-    appState.checkinStatus.checkinTime = timeStr;
-
-    // 更新UI
-    elements.checkinTime.textContent = timeStr;
-    elements.checkinStatus.textContent = '已打卡';
-    elements.checkinStatus.className = 'status-text checked';
-    elements.checkinBtn.disabled = true;
-    elements.checkoutBtn.disabled = false;
-
-    // 判断是否迟到
-    const hour = now.getHours();
-    const minute = now.getMinutes();
-    let isLate = false;
-    if (hour > 9 || (hour === 9 && minute > 0)) {
-        isLate = true;
-        elements.checkinStatus.textContent = '迟到';
-        elements.checkinStatus.className = 'status-text not-checked';
+    
+    if (pageName === 'history') {
+        loadHistory();
+    } else if (pageName === 'leave') {
+        loadLeaveApplications();
+        loadLeaveBalance();
     }
-
-    // 显示成功弹窗
-    elements.modalMessage.textContent = isLate ? '您已迟到，但已完成上班打卡' : '您已成功完成上班打卡';
-    elements.modalTime.textContent = timeStr;
-    elements.modal.classList.add('active');
-
-    // 添加到历史记录
-    addCheckinHistory('checkin', timeStr, isLate ? 'late' : 'normal');
 }
 
-// 下班打卡
-function handleCheckout() {
+async function handleCheckin() {
     const now = new Date();
     const timeStr = now.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
 
-    appState.checkinStatus.checkedOut = true;
-    appState.checkinStatus.checkoutTime = timeStr;
+    elements.checkinBtn.disabled = true;
 
-    // 更新UI
-    elements.checkoutTime.textContent = timeStr;
-    elements.checkoutStatus.textContent = '已打卡';
-    elements.checkoutStatus.className = 'status-text checked';
+    try {
+        const requestData = {
+            employeeId: CURRENT_EMPLOYEE_ID,
+            method: appState.currentMethod,
+            latitude: 39.9042,
+            longitude: 116.4074,
+            location: '北京市朝阳区科技园区A座'
+        };
+
+        if (appState.currentMethod === 'face') {
+            requestData.faceData = 'simulated_face_data';
+        } else if (appState.currentMethod === 'fingerprint') {
+            requestData.fingerprintData = 'simulated_fingerprint_data';
+        } else if (appState.currentMethod === 'qrcode') {
+            requestData.qrcodeData = 'simulated_qrcode_data';
+        }
+
+        const result = await apiRequest('/attendance/checkin', {
+            method: 'POST',
+            body: JSON.stringify(requestData)
+        });
+
+        appState.checkinStatus.checkedIn = true;
+        appState.checkinStatus.checkinTime = result.checkinTime;
+
+        elements.checkinTime.textContent = result.checkinTime;
+        elements.checkinStatus.textContent = result.isLate ? '迟到' : '已打卡';
+        elements.checkinStatus.className = result.isLate ? 'status-text not-checked' : 'status-text checked';
+        elements.checkoutBtn.disabled = false;
+
+        elements.modalMessage.textContent = result.message;
+        elements.modalTime.textContent = result.checkinTime;
+        elements.modal.classList.add('active');
+
+        await loadHistory();
+    } catch (error) {
+        elements.checkinBtn.disabled = false;
+        showToast(error.message || '打卡失败，请重试');
+    }
+}
+
+async function handleCheckout() {
+    const now = new Date();
+    const timeStr = now.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+
     elements.checkoutBtn.disabled = true;
 
-    // 判断是否早退
-    const hour = now.getHours();
-    let isEarly = false;
-    if (hour < 18) {
-        isEarly = true;
-        elements.checkoutStatus.textContent = '早退';
-        elements.checkoutStatus.className = 'status-text not-checked';
+    try {
+        const requestData = {
+            employeeId: CURRENT_EMPLOYEE_ID,
+            method: appState.currentMethod,
+            latitude: 39.9042,
+            longitude: 116.4074,
+            location: '北京市朝阳区科技园区A座'
+        };
+
+        const result = await apiRequest('/attendance/checkout', {
+            method: 'POST',
+            body: JSON.stringify(requestData)
+        });
+
+        appState.checkinStatus.checkedOut = true;
+        appState.checkinStatus.checkoutTime = result.checkoutTime;
+
+        elements.checkoutTime.textContent = result.checkoutTime;
+        elements.checkoutStatus.textContent = result.isEarly ? '早退' : '已打卡';
+        elements.checkoutStatus.className = result.isEarly ? 'status-text not-checked' : 'status-text checked';
+
+        elements.modalMessage.textContent = result.message;
+        elements.modalTime.textContent = result.checkoutTime;
+        elements.modal.classList.add('active');
+
+        await loadHistory();
+    } catch (error) {
+        elements.checkoutBtn.disabled = false;
+        showToast(error.message || '打卡失败，请重试');
     }
-
-    // 显示成功弹窗
-    elements.modalMessage.textContent = isEarly ? '您已早退，但已完成下班打卡' : '您已成功完成下班打卡';
-    elements.modalTime.textContent = elements.modalTime.textContent = timeStr;
-    elements.modal.classList.add('active');
-
-    // 更新历史记录
-    updateCheckinHistory(timeStr, isEarly ? 'early' : 'normal');
 }
 
-// 关闭弹窗
 function closeModal() {
     elements.modal.classList.remove('active');
 }
 
-// 计算请假天数
 function calculateLeaveDays() {
     const start = new Date(elements.startDate.value);
     const end = new Date(elements.endDate.value);
 
     if (start && end && end >= start) {
         const diffTime = Math.abs(end - start);
-        const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24) + 1;
+        const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24)) + 1;
         elements.leaveDays.value = diffDays + ' 天';
+        return diffDays;
     } else {
         elements.leaveDays.value = '';
+        return 0;
     }
 }
 
-// 请假申请提交
-function handleLeaveSubmit(e) {
+async function handleLeaveSubmit(e) {
     e.preventDefault();
 
     const leaveType = elements.leaveType.value;
@@ -266,44 +399,61 @@ function handleLeaveSubmit(e) {
     const endDate = elements.endDate.value;
     const reason = document.getElementById('leaveReason').value;
     const emergencyContact = document.getElementById('emergencyContact').value;
+    const isEmergency = document.getElementById('isEmergency').checked;
 
     if (!leaveType || !startDate || !endDate || !reason) {
         showToast('请填写完整的请假信息');
         return;
     }
 
-    const leaveTypeMap = {
-        'annual': '年假',
-        'sick': '病假',
-        'personal': '事假',
-        'marriage': '婚假',
-        'maternity': '产假',
-        'funeral': '丧假'
-    };
+    const days = calculateLeaveDays();
+    if (days <= 0) {
+        showToast('请选择有效的请假日期');
+        return;
+    }
 
-    const newApplication = {
-        id: Date.now(),
-        type: leaveTypeMap[leaveType],
-        startDate: startDate,
-        endDate: endDate,
-        days: parseInt(elements.leaveDays.value),
-        reason: reason,
-        emergencyContact: emergencyContact,
-        status: 'pending'
-    };
+    try {
+        await apiRequest('/leave/apply', {
+            method: 'POST',
+            body: JSON.stringify({
+                employeeId: CURRENT_EMPLOYEE_ID,
+                leaveType: leaveType,
+                startDate: startDate,
+                endDate: endDate,
+                reason: reason,
+                emergencyContact: emergencyContact,
+                isEmergency: isEmergency
+            })
+        });
 
-    appState.leaveApplications.unshift(newApplication);
+        showToast(isEmergency ? '紧急请假申请已提交，请等待审批' : '请假申请已提交，请等待审批');
 
-    renderLeaveStatus();
-    renderRecordList();
+        elements.leaveForm.reset();
+        setDefaultDates();
+        document.getElementById('isEmergency').checked = false;
 
-    showToast('请假申请已提交，请等待审批');
-
-    elements.leaveForm.reset();
-    setDefaultDates();
+        await loadLeaveApplications();
+        await loadLeaveBalance();
+    } catch (error) {
+        showToast(error.message || '提交失败，请重试');
+    }
 }
 
-// 渲染请假状态列表
+async function cancelLeaveApplication(applicationId) {
+    try {
+        await apiRequest(`/leave/cancel/${applicationId}?employeeId=${CURRENT_EMPLOYEE_ID}`, {
+            method: 'POST'
+        });
+
+        showToast('申请已撤销，假期余额已恢复');
+        
+        await loadLeaveApplications();
+        await loadLeaveBalance();
+    } catch (error) {
+        showToast(error.message || '撤销失败，请重试');
+    }
+}
+
 function renderLeaveStatus() {
     const statusMap = {
         'pending': { text: '待审批', class: 'status-pending' },
@@ -312,23 +462,64 @@ function renderLeaveStatus() {
         'cancelled': { text: '已撤销', class: 'status-cancelled' }
     };
 
-    elements.leaveStatusList.innerHTML = appState.leaveApplications.map(app => `
-        <div class="status-item">
-            <div class="status-item-info">
-                <h4>${app.type}</h4>
-                <div class="status-item-meta">
-                    <span>📅 ${app.startDate} 至 ${app.endDate}</span>
-                    <span>⏱ ${app.days}天</span>
+    const approvalStepsMap = {
+        'pending': [
+            { step: '提交申请', status: 'done' },
+            { step: '领导审批', status: 'current' },
+            { step: 'HR备案', status: 'pending' }
+        ],
+        'approved': [
+            { step: '提交申请', status: 'done' },
+            { step: '领导审批', status: 'done' },
+            { step: 'HR备案', status: 'done' }
+        ],
+        'rejected': [
+            { step: '提交申请', status: 'done' },
+            { step: '领导审批', status: 'rejected' },
+            { step: 'HR备案', status: 'pending' }
+        ],
+        'cancelled': [
+            { step: '提交申请', status: 'done' },
+            { step: '领导审批', status: 'cancelled' },
+            { step: 'HR备案', status: 'cancelled' }
+        ]
+    };
+
+    elements.leaveStatusList.innerHTML = appState.leaveApplications.map(app => {
+        const steps = approvalStepsMap[app.status];
+        const emergencyTag = app.isEmergency ? '<span class="emergency-tag">紧急</span>' : '';
+        const cancelButton = app.status === 'pending' 
+            ? `<button class="btn-cancel" onclick="cancelLeaveApplication(${app.id})">撤销</button>` 
+            : '';
+        
+        return `
+            <div class="status-item">
+                <div class="status-item-info">
+                    <h4>${app.type} ${emergencyTag}</h4>
+                    <div class="status-item-meta">
+                        <span>📅 ${app.startDate} 至 ${app.endDate}</span>
+                        <span>⏱ ${app.days}天</span>
+                    </div>
+                    <div class="approval-steps">
+                        ${steps.map((step, index) => `
+                            <div class="step ${step.status}">
+                                <span class="step-number">${index + 1}</span>
+                                <span class="step-text">${step.step}</span>
+                            </div>
+                        `).join('')}
+                    </div>
+                </div>
+                <div class="status-item-actions">
+                    <span class="status-badge ${statusMap[app.status].class}">
+                        ${statusMap[app.status].text}
+                    </span>
+                    ${cancelButton}
                 </div>
             </div>
-            <span class="status-badge ${statusMap[app.status].class}">
-                ${statusMap[app.status].text}
-            </span>
-        </div>
-    `).join('');
+        `;
+    }).join('');
 }
 
-// 渲染历史记录列表
 function renderRecordList() {
     const typeFilter = elements.historyType.value;
     let filteredRecords = appState.checkinHistory;
@@ -352,12 +543,12 @@ function renderRecordList() {
                         <h4>打卡记录</h4>
                         <div class="record-item-meta">
                             <span>📅 ${record.date}</span>
-                            <span>🕐 上班: ${record.checkinTime}</span>
-                            <span>🕐 下班: ${record.checkoutTime}</span>
+                            <span>🕐 上班: ${record.checkinTime || '--:--'}</span>
+                            <span>🕐 下班: ${record.checkoutTime || '--:--'}</span>
                         </div>
                     </div>
-                    <span class="record-type ${statusMap[record.status].class}">
-                        ${statusMap[record.status].text}
+                    <span class="record-type ${statusMap[record.status]?.class || ''}">
+                        ${statusMap[record.status]?.text || '正常'}
                     </span>
                 </div>
             `;
@@ -370,8 +561,8 @@ function renderRecordList() {
                             <span>📅 ${record.date}</span>
                         </div>
                     </div>
-                    <span class="record-type ${statusMap[record.status].class}">
-                        ${statusMap[record.status].text}
+                    <span class="record-type ${statusMap[record.status]?.class || ''}">
+                        ${statusMap[record.status]?.text || '请假'}
                     </span>
                 </div>
             `;
@@ -379,29 +570,6 @@ function renderRecordList() {
     }).join('');
 }
 
-// 添加打卡历史
-function addCheckinHistory(type, time, status) {
-    const today = new Date().toISOString().split('T')[0];
-    appState.checkinHistory.unshift({
-        date: today,
-        type: 'checkin',
-        checkinTime: time,
-        checkoutTime: '--:--',
-        status: status
-    });
-    renderRecordList();
-}
-
-// 更新打卡历史
-function updateCheckinHistory(time, status) {
-    if (appState.checkinHistory.length > 0 && appState.checkinHistory[0].type === 'checkin') {
-        appState.checkinHistory[0].checkoutTime = time;
-        appState.checkinHistory[0].status = status;
-        renderRecordList();
-    }
-}
-
-// 显示Toast提示
 function showToast(message) {
     elements.toastMessage.textContent = message;
     elements.toast.classList.add('active');
@@ -411,5 +579,4 @@ function showToast(message) {
     }, 3000);
 }
 
-// 启动应用
 initApp();
