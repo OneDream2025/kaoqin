@@ -110,9 +110,7 @@ public class AttendanceServiceImpl implements AttendanceService {
             return Result.error("Please check in first");
         }
 
-        if (existingOpt.get().getCheckoutTime() != null) {
-            return Result.error("Already checked out today");
-        }
+
 
         if (!validateLocation(request.getLatitude(), request.getLongitude())) {
             return Result.error("Location validation failed");

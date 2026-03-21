@@ -14,6 +14,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
@@ -37,8 +38,9 @@ public class ExceptionServiceImpl implements ExceptionService {
         record.setEmployeeId(request.getEmployeeId());
         record.setAttendanceId(request.getAttendanceId());
         record.setExceptionType(request.getExceptionType());
-        record.setExceptionDate(LocalDateTime.parse(request.getExceptionDate(),
-                DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss")));
+        LocalDate exceptionDate = LocalDate.parse(request.getExceptionDate(),
+                DateTimeFormatter.ofPattern("yyyy-MM-dd"));
+        record.setExceptionDate(exceptionDate);
         record.setReason(request.getReason());
         record.setStatus(STATUS_PENDING);
 
