@@ -37,7 +37,7 @@ public class ExceptionServiceImpl implements ExceptionService {
         record.setEmployeeId(request.getEmployeeId());
         record.setAttendanceId(request.getAttendanceId());
         record.setExceptionType(request.getExceptionType());
-        record.setExceptionDate(LocalDateTime.parse(request.getExceptionDate(),
+        record.setExceptionDate(LocalDateTime.parse(request.getExceptionDate() + " 00:00:00",
                 DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss")));
         record.setReason(request.getReason());
         record.setStatus(STATUS_PENDING);
