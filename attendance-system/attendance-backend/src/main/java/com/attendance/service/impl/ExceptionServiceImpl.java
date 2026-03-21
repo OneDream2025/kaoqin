@@ -14,8 +14,10 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeParseException;
 import java.util.List;
 import java.util.Optional;
 
@@ -37,13 +39,25 @@ public class ExceptionServiceImpl implements ExceptionService {
         record.setEmployeeId(request.getEmployeeId());
         record.setAttendanceId(request.getAttendanceId());
         record.setExceptionType(request.getExceptionType());
-        record.setExceptionDate(LocalDateTime.parse(request.getExceptionDate(),
-                DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss")));
+        record.setExceptionDate(parseDateTime(request.getExceptionDate()));
         record.setReason(request.getReason());
         record.setStatus(STATUS_PENDING);
 
         record = exceptionRecordRepository.save(record);
         return Result.success(record);
+    }
+
+    private LocalDateTime parseDateTime(String dateStr) {
+        try {
+            return LocalDateTime.parse(dateStr, DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss"));
+        } catch (DateTimeParseException e) {
+            try {
+                return LocalDate.parse(dateStr, DateTimeFormatter.ofPattern("yyyy-MM-dd")).atStartOfDay();
+            } catch (DateTimeParseException ex) {
+                log.error("Failed to parse date: {}", dateStr);
+                return LocalDateTime.now();
+            }
+        }
     }
 
     @Override
