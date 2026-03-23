@@ -2,8 +2,10 @@ package com.attendance.config;
 
 import com.attendance.entity.Employee;
 import com.attendance.entity.LeaveBalance;
+import com.attendance.entity.User;
 import com.attendance.repository.EmployeeRepository;
 import com.attendance.repository.LeaveBalanceRepository;
+import com.attendance.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.CommandLineRunner;
@@ -19,10 +21,12 @@ public class DataInitializer implements CommandLineRunner {
 
     private final EmployeeRepository employeeRepository;
     private final LeaveBalanceRepository leaveBalanceRepository;
+    private final UserRepository userRepository;
 
     @Override
     public void run(String... args) {
         initDefaultEmployee();
+        initDefaultUser();
     }
 
     private void initDefaultEmployee() {
@@ -53,6 +57,23 @@ public class DataInitializer implements CommandLineRunner {
 
             leaveBalanceRepository.save(balance);
             log.info("Initialized employee leave balance");
+        }
+    }
+
+    private void initDefaultUser() {
+        String defaultUsername = "admin";
+        Optional<User> existingUser = userRepository.findByUsername(defaultUsername);
+
+        if (!existingUser.isPresent()) {
+            User admin = new User();
+            admin.setUsername(defaultUsername);
+            admin.setPassword(org.mindrot.jbcrypt.BCrypt.hashpw("admin123", org.mindrot.jbcrypt.BCrypt.gensalt()));
+            admin.setRealName("Administrator");
+            admin.setRole("admin");
+            admin.setStatus("active");
+
+            userRepository.save(admin);
+            log.info("Initialized default admin user");
         }
     }
 }
